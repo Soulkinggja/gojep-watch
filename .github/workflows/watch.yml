@@ -1,0 +1,46 @@
+name: GOJEP tender watch
+
+on:
+  workflow_dispatch: {}
+  schedule:
+    # 12:00 UTC = 7:00 AM Jamaica time, every day
+    - cron: "0 12 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run watch
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+        run: python src/main.py
+
+      - name: Upload debug HTML if parsing failed
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: last-page-html
+          path: data/last_page.html
+          if-no-files-found: ignore
+
+      - name: Commit updated seen list
+        run: |
+          git config user.name "gojep-watch bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/seen.json
+          git diff --cached --quiet || git commit -m "Update seen tenders"
+          git push
